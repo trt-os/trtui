@@ -1,0 +1,189 @@
+// libtrtos_trtui widgets: the tree, layout (boxes centre their content) and drawing. See trtos_trtui.h.
+#include "trtos_trtui_priv.h"
+
+#define MAX_WIDGETS 64
+static struct trtos_trtui_widget pool[MAX_WIDGETS];
+static int used;
+#define S trtos_trtui_s
+
+static void copy_text(char *dst, const char *src) {
+    int i = 0;
+    for (; src && src[i] && i < TRTOS_TRTUI_TEXT - 1; i++) dst[i] = src[i];
+    dst[i] = 0;
+}
+static struct trtos_trtui_widget *add(struct trtos_trtui_widget *parent, int kind) {
+    if (!parent || parent->kind != TRTOS_TRTUI_BOX || used == MAX_WIDGETS) return 0;
+    struct trtos_trtui_widget *w = &pool[used++];
+    *w = (struct trtos_trtui_widget){.kind = kind, .size = 1, .parent = parent};
+    if (parent->last) parent->last->next = w; else parent->first = w;
+    parent->last = w;
+    S.relayout = 1;
+    return w;
+}
+
+void trtos_trtui_tree_reset(void) {
+    pool[0] = (struct trtos_trtui_widget){.kind = TRTOS_TRTUI_BOX};
+    used = 1;
+    S.hover = S.pressed = S.focus = 0;
+    S.relayout = 1;
+}
+TRTOS_API trtos_trtui_widget *trtos_trtui_root(void) { return &pool[0]; }
+TRTOS_API trtos_trtui_widget *trtos_trtui_box(trtos_trtui_widget *parent, int horizontal) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_BOX);
+    if (w) w->horizontal = horizontal != 0;
+    return w;
+}
+TRTOS_API trtos_trtui_widget *trtos_trtui_label(trtos_trtui_widget *parent, const char *text, int size) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_LABEL);
+    if (w) { w->size = size < 1 ? 1 : size; copy_text(w->text, text); }
+    return w;
+}
+TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_BUTTON);
+    if (w) { copy_text(w->text, text); w->fn = fn; w->user = user; }
+    return w;
+}
+TRTOS_API void trtos_trtui_set_text(trtos_trtui_widget *w, const char *text) {
+    if (!w || w->kind == TRTOS_TRTUI_BOX) return;
+    copy_text(w->text, text);
+    S.relayout = 1;
+}
+
+TRTOS_API void trtos_trtui_set_hidden(trtos_trtui_widget *w, int hidden) {
+    if (!w || w == &pool[0] || w->hidden == (hidden != 0)) return;
+    w->hidden = hidden != 0;
+    S.relayout = 1;
+}
+TRTOS_API void trtos_trtui_set_active(trtos_trtui_widget *w, int active) {
+    if (!w || w->active == (active != 0)) return;
+    w->active = active != 0;
+    S.relayout = 1;
+}
+
+TRTOS_API void trtos_trtui_set_layout(trtos_trtui_widget *box, int horizontal, int align, int stretch) {
+    if (!box || box->kind != TRTOS_TRTUI_BOX) return;
+    box->horizontal = horizontal != 0;
+    box->align = align;
+    box->stretch = stretch != 0;
+    S.relayout = 1;
+}
+
+// ---- layout ----
+#define PAD (2 * S.unit)   // inside a box
+#define GAP (2 * S.unit)   // between children
+static void measure(struct trtos_trtui_widget *w) {
+    if (w->hidden) { w->w = w->h = 0; return; }
+    if (w->kind == TRTOS_TRTUI_LABEL) {
+        w->w = trtos_gfx_text_width(w->text, S.unit * w->size);
+        w->h = TRTOS_GFX_GLYPH_H * S.unit * w->size;
+    } else if (w->kind == TRTOS_TRTUI_BUTTON) {
+        w->w = trtos_gfx_text_width(w->text, S.unit) + 8 * S.unit;
+        w->h = TRTOS_GFX_GLYPH_H * S.unit + 4 * S.unit;
+    } else {
+        int n = 0;
+        w->cw = w->ch = 0;
+        for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+            measure(c);
+            if (c->hidden) continue;
+            n++;
+            if (w->horizontal) { w->cw += c->w; if (c->h > w->ch) w->ch = c->h; }
+            else { w->ch += c->h; if (c->w > w->cw) w->cw = c->w; }
+        }
+        if (n > 1) { if (w->horizontal) w->cw += (n - 1) * GAP; else w->ch += (n - 1) * GAP; }
+        w->w = w->cw + 2 * PAD;
+        w->h = w->ch + 2 * PAD;
+    }
+}
+// Children go one after another along the box's direction (starting at the padding, or centred as a group), and are centred
+// across it, or made as big as the inside of the box when it stretches.
+static void place(struct trtos_trtui_widget *w, int x, int y) {
+    w->x = x;
+    w->y = y;
+    if (w->kind != TRTOS_TRTUI_BOX) return;
+    int inner_w = w->w - 2 * PAD, inner_h = w->h - 2 * PAD;
+    int cx = x + (w->w - w->cw) / 2, cy = y + (w->h - w->ch) / 2;   // centred content
+    if (w->align == TRTOS_TRTUI_START) { if (w->horizontal) cx = x + PAD; else cy = y + PAD; }
+    for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+        if (c->hidden) continue;
+        if (w->stretch) { if (w->horizontal) c->h = inner_h; else c->w = inner_w; }
+        if (w->horizontal) {
+            place(c, cx, w->stretch ? y + PAD : cy + (w->ch - c->h) / 2);
+            cx += c->w + GAP;
+        } else {
+            place(c, w->stretch ? x + PAD : cx + (w->cw - c->w) / 2, cy);
+            cy += c->h + GAP;
+        }
+    }
+}
+TRTOS_API void trtos_trtui_preferred_size(int *w, int *h) {
+    measure(&pool[0]);
+    *w = pool[0].w;
+    *h = pool[0].h;
+}
+void trtos_trtui_layout(void) {
+    struct trtos_trtui_widget *root = &pool[0];
+    measure(root);
+    root->w = S.surf.w;      // the root fills the window; its content stays centred in it
+    root->h = S.surf.h;
+    place(root, 0, 0);
+}
+
+// ---- drawing ----
+static int is_focus_ring(const struct trtos_trtui_widget *w) { return w == S.focus && S.window_focused; }
+static void draw_one(struct trtos_trtui_widget *w) {
+    if (w->hidden) return;
+    if (w->kind == TRTOS_TRTUI_LABEL) {
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.bg);
+        trtos_gfx_text(&S.surf, w->x, w->y, S.unit * w->size, w->text, TRTOS_TRTUI_TEXTCOL);
+    } else if (w->kind == TRTOS_TRTUI_BUTTON) {
+        int u = S.unit, hot = S.hover == w, down = S.pressed == w && hot;
+        trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? TRTOS_TRTUI_RING : S.bg);
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, down ? TRTOS_TRTUI_BTN_DOWN : hot ? TRTOS_TRTUI_BTN_HOT : w->active ? TRTOS_TRTUI_BTN_ACTIVE : TRTOS_TRTUI_BTN);
+        trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+    }
+}
+static void draw_tree(struct trtos_trtui_widget *w) {
+    if (w->hidden) return;
+    draw_one(w);
+    for (struct trtos_trtui_widget *c = w->first; c; c = c->next) draw_tree(c);
+}
+void trtos_trtui_draw_all(void) {
+    trtos_gfx_fill(&S.surf, 0, 0, S.surf.w, S.surf.h, S.bg);
+    draw_tree(&pool[0]);
+    trtos_trtui_mark(0, S.surf.h);
+}
+void trtos_trtui_redraw(struct trtos_trtui_widget *w) {
+    draw_one(w);
+    trtos_trtui_mark(w->y - S.unit, w->y + w->h + S.unit);   // includes the focus ring
+}
+
+// ---- finding widgets ----
+static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, int y) {
+    if (w->hidden) return 0;
+    if (w->kind == TRTOS_TRTUI_BUTTON)
+        return x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h ? w : 0;
+    for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+        struct trtos_trtui_widget *found = hit_in(c, x, y);
+        if (found) return found;
+    }
+    return 0;
+}
+struct trtos_trtui_widget *trtos_trtui_hit(int x, int y) { return hit_in(&pool[0], x, y); }
+
+int trtos_trtui_visible(const struct trtos_trtui_widget *w) {
+    for (; w; w = w->parent) if (w->hidden) return 0;
+    return 1;
+}
+
+struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *after) {
+    struct trtos_trtui_widget *first = 0;
+    int seen = after == 0;
+    for (int i = 0; i < used; i++) {      // pool order is creation order, which is tree order for a tree built top to bottom
+        struct trtos_trtui_widget *w = &pool[i];
+        if (w->kind != TRTOS_TRTUI_BUTTON || !trtos_trtui_visible(w)) continue;
+        if (!first) first = w;
+        if (seen) return w;
+        if (w == after) seen = 1;
+    }
+    return first;
+}

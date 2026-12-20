@@ -1,0 +1,52 @@
+// Private to libtrtos_trtui: state shared by trtos_trtui_core.c (connection, events, frames) and trtos_trtui_widgets.c (tree,
+// layout, drawing).
+#pragma once
+#include "trtos_gfx.h"
+#include "trtos_trtui.h"
+#include "trtos_wm.h"
+
+#define TRTOS_TRTUI_BG TRTOS_GFX_RGB(24, 28, 40)
+#define TRTOS_TRTUI_TEXTCOL TRTOS_GFX_RGB(255, 255, 255)
+#define TRTOS_TRTUI_BTN TRTOS_GFX_RGB(70, 110, 190)
+#define TRTOS_TRTUI_BTN_HOT TRTOS_GFX_RGB(100, 140, 220)
+#define TRTOS_TRTUI_BTN_DOWN TRTOS_GFX_RGB(40, 70, 140)
+#define TRTOS_TRTUI_BTN_ACTIVE TRTOS_GFX_RGB(34, 56, 112)
+#define TRTOS_TRTUI_RING TRTOS_GFX_RGB(240, 200, 60)
+
+enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON };
+
+struct trtos_trtui_widget {
+    int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
+    int align, stretch;                               // box layout, see trtos_trtui_set_layout
+    int hidden, active;
+    struct trtos_trtui_widget *parent, *first, *last, *next;
+    int x, y, w, h;                                   // window pixels, valid after a layout
+    int cw, ch;                                       // box: size of its content
+    char text[TRTOS_TRTUI_TEXT];
+    trtos_trtui_click_fn fn;
+    void *user;
+};
+
+struct trtos_trtui_state {
+    struct trtos_gfx_surface surf;                    // what the client area looks like
+    int unit, fixed_unit, wm_unit;                    // pixels per font pixel (all sizes are multiples of it); set by the program; the WM's
+    uint32_t bg;                                      // window background
+    trtos_trtui_event_fn hook;                        // for events the toolkit has no case for
+    trtos_trtui_resize_fn resize;                     // called after a CONFIGURE that resizes the window
+    int window_focused, relayout, dirty0, dirty1;     // dirty0..dirty1: rows to send with the next frame
+    struct trtos_trtui_widget *hover, *pressed, *focus;
+};
+extern struct trtos_trtui_state trtos_trtui_s;
+
+// trtos_trtui_widgets.c
+void trtos_trtui_tree_reset(void);                    // empty tree, just the root
+void trtos_trtui_layout(void);                        // size and place every widget for the current window
+void trtos_trtui_draw_all(void);
+void trtos_trtui_redraw(struct trtos_trtui_widget *w);   // one widget (and its focus ring)
+int trtos_trtui_visible(const struct trtos_trtui_widget *w);   // not hidden itself and no hidden ancestor
+struct trtos_trtui_widget *trtos_trtui_hit(int x, int y);   // the button under a point, or NULL
+struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *after);   // in tree order, wrapping; NULL if none
+
+// trtos_trtui_core.c
+void trtos_trtui_mark(int y0, int y1);                // rows y0..y1-1 changed
+void trtos_trtui_apply_unit(void);                    // S.unit from the program's choice or the window size
