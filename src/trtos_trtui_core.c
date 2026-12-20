@@ -61,7 +61,10 @@ static void set_focus(struct trtos_trtui_widget *w) {
     if (old) trtos_trtui_redraw(old);
     if (w) trtos_trtui_redraw(w);
 }
-static void activate(struct trtos_trtui_widget *w) { if (w->fn) w->fn(w, w->user); }
+static void activate(struct trtos_trtui_widget *w) {
+    if (w->toggle) { w->checked = !w->checked; trtos_trtui_redraw(w); }
+    if (w->fn) w->fn(w, w->user);
+}
 TRTOS_API void trtos_trtui_set_focus(trtos_trtui_widget *w) {
     if (w && w->kind == TRTOS_TRTUI_BUTTON && trtos_trtui_visible(w)) set_focus(w);
 }

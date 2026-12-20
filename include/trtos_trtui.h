@@ -25,6 +25,11 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_box(trtos_trtui_widget *parent, int ho
 // size: text scale as a multiple of the window's unit (1 = normal, 2 = double)
 TRTOS_API trtos_trtui_widget *trtos_trtui_label(trtos_trtui_widget *parent, const char *text, int size);
 TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
+// A checkbox: a button (focus, Tab, Enter and space, click) with a square in front of its text that each activation toggles
+// before fn is called; read the new state in fn with trtos_trtui_get_checked. fn may be NULL. set_checked does not call fn.
+TRTOS_API trtos_trtui_widget *trtos_trtui_checkbox(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
+TRTOS_API int trtos_trtui_get_checked(const trtos_trtui_widget *w);
+TRTOS_API void trtos_trtui_set_checked(trtos_trtui_widget *w, int checked);
 // A thin line across the box it is in (the whole inside of the box, whatever the box's stretch), to group controls.
 TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent);
 // A progress bar showing percent (0..100, clamped); 40 units wide and 3 high, or as wide as the box when it stretches.

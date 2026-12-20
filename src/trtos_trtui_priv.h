@@ -22,6 +22,7 @@ struct trtos_trtui_widget {
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
     int value;                                        // progress bar: percent, 0..100
+    int toggle, checked;                              // a button with toggle set is a checkbox; checked is its state
     struct trtos_trtui_widget *parent, *first, *last, *next;
     int x, y, w, h;                                   // window pixels, valid after a layout
     int cw, ch;                                       // box: size of its content

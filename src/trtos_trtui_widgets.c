@@ -46,6 +46,17 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, con
 TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent) {
     return add(parent, TRTOS_TRTUI_SEPARATOR);
 }
+TRTOS_API trtos_trtui_widget *trtos_trtui_checkbox(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user) {
+    struct trtos_trtui_widget *w = trtos_trtui_button(parent, text, fn, user);
+    if (w) w->toggle = 1;
+    return w;
+}
+TRTOS_API int trtos_trtui_get_checked(const trtos_trtui_widget *w) { return w && w->toggle && w->checked; }
+TRTOS_API void trtos_trtui_set_checked(trtos_trtui_widget *w, int checked) {
+    if (!w || !w->toggle || w->checked == (checked != 0)) return;
+    w->checked = checked != 0;
+    if (!S.relayout && trtos_trtui_visible(w)) trtos_trtui_redraw(w);
+}
 static int clamp_percent(int p) { return p < 0 ? 0 : p > 100 ? 100 : p; }
 TRTOS_API trtos_trtui_widget *trtos_trtui_progress(trtos_trtui_widget *parent, int percent) {
     struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_PROGRESS);
@@ -91,7 +102,7 @@ static void measure(struct trtos_trtui_widget *w) {
         w->w = trtos_gfx_text_width(w->text, S.unit * w->size);
         w->h = TRTOS_GFX_GLYPH_H * S.unit * w->size;
     } else if (w->kind == TRTOS_TRTUI_BUTTON) {
-        w->w = trtos_gfx_text_width(w->text, S.unit) + 8 * S.unit;
+        w->w = trtos_gfx_text_width(w->text, S.unit) + (w->toggle ? 13 : 8) * S.unit;   // checkbox: 2 + square 7 + 2 before the text, 2 after
         w->h = TRTOS_GFX_GLYPH_H * S.unit + 4 * S.unit;
     } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
         w->w = 0;                                    // place() makes it as wide (or tall) as the inside of its box
@@ -160,8 +171,17 @@ static void draw_one(struct trtos_trtui_widget *w) {
     } else if (w->kind == TRTOS_TRTUI_BUTTON) {
         int u = S.unit, hot = S.hover == w, down = S.pressed == w && hot;
         trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? TRTOS_TRTUI_RING : S.bg);
-        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, down ? TRTOS_TRTUI_BTN_DOWN : hot ? TRTOS_TRTUI_BTN_HOT : w->active ? TRTOS_TRTUI_BTN_ACTIVE : TRTOS_TRTUI_BTN);
-        trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+        uint32_t col = down ? TRTOS_TRTUI_BTN_DOWN : hot ? TRTOS_TRTUI_BTN_HOT : w->active ? TRTOS_TRTUI_BTN_ACTIVE : TRTOS_TRTUI_BTN;
+        if (w->toggle) {                                    // checkbox: background, 7x7 square (frame, inside, mark), then the text
+            trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.bg);
+            trtos_gfx_fill(&S.surf, w->x + 2 * u, w->y + 2 * u, 7 * u, 7 * u, col);
+            trtos_gfx_fill(&S.surf, w->x + 3 * u, w->y + 3 * u, 5 * u, 5 * u, TRTOS_TRTUI_TRACK);
+            if (w->checked) trtos_gfx_fill(&S.surf, w->x + 4 * u, w->y + 4 * u, 3 * u, 3 * u, TRTOS_TRTUI_TEXTCOL);
+            trtos_gfx_text(&S.surf, w->x + 11 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+        } else {
+            trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, col);
+            trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+        }
     } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
         trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, TRTOS_TRTUI_SEP);
     } else if (w->kind == TRTOS_TRTUI_PROGRESS) {
