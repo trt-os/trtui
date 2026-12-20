@@ -33,6 +33,11 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_box(trtos_trtui_widget *parent, int ho
     if (w) w->horizontal = horizontal != 0;
     return w;
 }
+TRTOS_API trtos_trtui_widget *trtos_trtui_stack(trtos_trtui_widget *parent) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_BOX);
+    if (w) w->stack = 1;
+    return w;
+}
 TRTOS_API trtos_trtui_widget *trtos_trtui_label(trtos_trtui_widget *parent, const char *text, int size) {
     struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_LABEL);
     if (w) { w->size = size < 1 ? 1 : size; copy_text(w->text, text); }
@@ -134,10 +139,11 @@ static void measure(struct trtos_trtui_widget *w) {
             measure(c);
             if (c->hidden) continue;
             n++;
-            if (w->horizontal) { w->cw += c->w; if (c->h > w->ch) w->ch = c->h; }
+            if (w->stack) { if (c->w > w->cw) w->cw = c->w; if (c->h > w->ch) w->ch = c->h; }
+            else if (w->horizontal) { w->cw += c->w; if (c->h > w->ch) w->ch = c->h; }
             else { w->ch += c->h; if (c->w > w->cw) w->cw = c->w; }
         }
-        if (n > 1) { if (w->horizontal) w->cw += (n - 1) * GAP; else w->ch += (n - 1) * GAP; }
+        if (n > 1 && !w->stack) { if (w->horizontal) w->cw += (n - 1) * GAP; else w->ch += (n - 1) * GAP; }
         w->w = w->cw + 2 * PAD;
         w->h = w->ch + 2 * PAD;
     }
@@ -151,6 +157,16 @@ static void place(struct trtos_trtui_widget *w, int x, int y) {
     int inner_w = w->w - 2 * PAD, inner_h = w->h - 2 * PAD;
     int cx = x + (w->w - w->cw) / 2, cy = y + (w->h - w->ch) / 2;   // centred content
     if (w->align == TRTOS_TRTUI_START) { if (w->horizontal) cx = x + PAD; else cy = y + PAD; }
+    if (w->stack) {                                   // every child at the same place, over the previous ones
+        for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+            if (c->hidden) continue;
+            if (w->stretch) { c->w = inner_w; c->h = inner_h; }
+            else if (c->kind == TRTOS_TRTUI_SEPARATOR) { if (w->horizontal) c->h = inner_h; else c->w = inner_w; }
+            if (w->align == TRTOS_TRTUI_START) place(c, x + PAD, y + PAD);
+            else place(c, x + (w->w - c->w) / 2, y + (w->h - c->h) / 2);
+        }
+        return;
+    }
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
         if (c->hidden) continue;
         int st = w->stretch || c->kind == TRTOS_TRTUI_SEPARATOR;   // a separator always fills the cross axis
@@ -267,6 +283,15 @@ void trtos_trtui_draw_all(void) {
     trtos_trtui_mark(0, S.surf.h);
 }
 void trtos_trtui_redraw(struct trtos_trtui_widget *w) {
+    struct trtos_trtui_widget *st = 0;                // outermost stack above w: widgets overlap there, so repaint it in order
+    for (struct trtos_trtui_widget *a = w->parent; a; a = a->parent) if (a->stack) st = a;
+    if (st) {
+        int u = S.unit;
+        trtos_gfx_fill(&S.surf, st->x - u, st->y - u, st->w + 2 * u, st->h + 2 * u, S.bg);
+        draw_tree(st);
+        trtos_trtui_mark(st->y - u, st->y + st->h + u);
+        return;
+    }
     draw_one(w);
     trtos_trtui_mark(w->y - S.unit, w->y + w->h + S.unit);   // includes the focus ring
 }
@@ -276,11 +301,13 @@ static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, in
     if (w->hidden) return 0;
     if (trtos_trtui_focusable(w))
         return x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h ? w : 0;
+    struct trtos_trtui_widget *top = 0;
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
         struct trtos_trtui_widget *found = hit_in(c, x, y);
-        if (found) return found;
+        if (found && !w->stack) return found;
+        if (found) top = found;                         // in a stack the last child that is hit is the one on top
     }
-    return 0;
+    return top;
 }
 struct trtos_trtui_widget *trtos_trtui_hit(int x, int y) { return hit_in(&pool[0], x, y); }
 

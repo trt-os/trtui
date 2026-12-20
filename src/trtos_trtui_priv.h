@@ -22,6 +22,7 @@ struct trtos_trtui_widget {
     int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
+    int stack;                                        // box: children overlap instead of following each other (trtos_trtui_stack)
     int value;                                        // progress bar: percent, 0..100
     int cursor, scroll;                               // text input: cursor (0..length) and the first character shown
     int toggle, checked;                              // a button with toggle set is a checkbox; checked is its state

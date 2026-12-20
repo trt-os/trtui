@@ -30,6 +30,11 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, con
 TRTOS_API trtos_trtui_widget *trtos_trtui_checkbox(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
 TRTOS_API int trtos_trtui_get_checked(const trtos_trtui_widget *w);
 TRTOS_API void trtos_trtui_set_checked(trtos_trtui_widget *w, int checked);
+// A stack: a box whose children overlap instead of following each other, each drawn over the ones created before it (later
+// children are on top, and get clicks first). The stack is as big as its biggest child; by default a child is centred in it,
+// TRTOS_TRTUI_START (set_layout) puts it at the top left, and stretch makes it fill the stack's inside. Hide the top child to
+// uncover the one below: a dialog over a form, a tab page, a menu over content. NULL if the pool is full or parent is not a box.
+TRTOS_API trtos_trtui_widget *trtos_trtui_stack(trtos_trtui_widget *parent);
 // A one-line text input, 40 units wide (as wide as the box when it stretches). It takes focus like a button; when focused, ASCII
 // characters are inserted at the cursor, Backspace and Delete erase, Left and Right move the cursor, a click puts the cursor under
 // the pointer, and Enter calls fn (which may be NULL; read the text with trtos_trtui_get_text). The text is cut at TRTOS_TRTUI_TEXT - 1
