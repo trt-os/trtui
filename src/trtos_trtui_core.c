@@ -21,7 +21,18 @@ void trtos_trtui_apply_unit(void) {
 }
 TRTOS_API int trtos_trtui_wm_unit(void) { return S.wm_unit; }
 TRTOS_API void trtos_trtui_set_unit(int unit) { S.fixed_unit = unit < 0 ? 0 : unit; trtos_trtui_apply_unit(); }
-TRTOS_API void trtos_trtui_set_bg(uint32_t color) { S.bg = color; S.relayout = 1; }
+static const uint32_t default_colors[TRTOS_TRTUI_COLOR_COUNT] = {
+    [TRTOS_TRTUI_COLOR_BG] = TRTOS_TRTUI_BG, [TRTOS_TRTUI_COLOR_TEXT] = TRTOS_TRTUI_TEXTCOL, [TRTOS_TRTUI_COLOR_BUTTON] = TRTOS_TRTUI_BTN,
+    [TRTOS_TRTUI_COLOR_BUTTON_HOT] = TRTOS_TRTUI_BTN_HOT, [TRTOS_TRTUI_COLOR_BUTTON_DOWN] = TRTOS_TRTUI_BTN_DOWN,
+    [TRTOS_TRTUI_COLOR_BUTTON_ACTIVE] = TRTOS_TRTUI_BTN_ACTIVE, [TRTOS_TRTUI_COLOR_RING] = TRTOS_TRTUI_RING,
+    [TRTOS_TRTUI_COLOR_TRACK] = TRTOS_TRTUI_TRACK, [TRTOS_TRTUI_COLOR_SEPARATOR] = TRTOS_TRTUI_SEP,
+};
+TRTOS_API void trtos_trtui_set_color(int slot, uint32_t color) {
+    if (slot < 0 || slot >= TRTOS_TRTUI_COLOR_COUNT) return;
+    if (slot == TRTOS_TRTUI_COLOR_BG) S.bg = color; else S.col[slot] = color;
+    S.relayout = 1;
+}
+TRTOS_API void trtos_trtui_set_bg(uint32_t color) { trtos_trtui_set_color(TRTOS_TRTUI_COLOR_BG, color); }
 TRTOS_API void trtos_trtui_set_event_hook(trtos_trtui_event_fn fn) { S.hook = fn; }
 TRTOS_API void trtos_trtui_set_resize_fn(trtos_trtui_resize_fn fn) { S.resize = fn; }
 TRTOS_API void trtos_trtui_window_size(int *w, int *h) { *w = S.surf.w; *h = S.surf.h; }
@@ -38,7 +49,8 @@ TRTOS_API int trtos_trtui_open(void) {
     struct trtos_wm_msg ev;
     if (SYS(read, 0, &ev, 16) != 16 || ev.type != TRTOS_WM_EV_CONFIGURE) return -1;
     trtos_trtui_tree_reset();
-    S.bg = TRTOS_TRTUI_BG;
+    for (int i = 0; i < TRTOS_TRTUI_COLOR_COUNT; i++) S.col[i] = default_colors[i];
+    S.bg = default_colors[TRTOS_TRTUI_COLOR_BG];
     return configure(&ev);
 }
 

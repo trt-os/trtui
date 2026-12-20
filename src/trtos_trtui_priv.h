@@ -5,6 +5,7 @@
 #include "trtos_trtui.h"
 #include "trtos_wm.h"
 
+// Default colours (the slots in trtos_trtui.h)
 #define TRTOS_TRTUI_BG TRTOS_GFX_RGB(24, 28, 40)
 #define TRTOS_TRTUI_TEXTCOL TRTOS_GFX_RGB(255, 255, 255)
 #define TRTOS_TRTUI_BTN TRTOS_GFX_RGB(70, 110, 190)
@@ -34,7 +35,8 @@ struct trtos_trtui_widget {
 struct trtos_trtui_state {
     struct trtos_gfx_surface surf;                    // what the client area looks like
     int unit, fixed_unit, wm_unit;                    // pixels per font pixel (all sizes are multiples of it); set by the program; the WM's
-    uint32_t bg;                                      // window background
+    uint32_t bg;                                      // window background (colour slot BG)
+    uint32_t col[TRTOS_TRTUI_COLOR_COUNT];            // the other colour slots; BG is kept in bg
     trtos_trtui_event_fn hook;                        // for events the toolkit has no case for
     trtos_trtui_resize_fn resize;                     // called after a CONFIGURE that resizes the window
     int window_focused, relayout, dirty0, dirty1;     // dirty0..dirty1: rows to send with the next frame

@@ -73,6 +73,21 @@ TRTOS_API void trtos_trtui_set_focus(trtos_trtui_widget *w);
 // which suits ordinary windows; shell programs (panel, menu) use the WM's own unit so they match each other.
 TRTOS_API int trtos_trtui_wm_unit(void);                 // the WM's UI unit, or 0 if the WM did not say
 TRTOS_API void trtos_trtui_set_unit(int unit);           // fixes the unit; 0 goes back to following the window size
-TRTOS_API void trtos_trtui_set_bg(uint32_t color);       // window background (TRTOS_GFX_RGB)
+TRTOS_API void trtos_trtui_set_bg(uint32_t color);       // window background (TRTOS_GFX_RGB); same as set_color(TRTOS_TRTUI_COLOR_BG, color)
+// Colours (TRTOS_GFX_RGB). Each slot has a default; open() restores them all, and set_color changes one for the whole window
+// (it is redrawn before the next frame). Unknown slots are ignored.
+enum {
+    TRTOS_TRTUI_COLOR_BG,           // window background, and behind labels
+    TRTOS_TRTUI_COLOR_TEXT,         // label and button text, checkbox mark
+    TRTOS_TRTUI_COLOR_BUTTON,       // button face, checkbox frame
+    TRTOS_TRTUI_COLOR_BUTTON_HOT,   // under the pointer; also the progress bar's filled part
+    TRTOS_TRTUI_COLOR_BUTTON_DOWN,  // while pressed
+    TRTOS_TRTUI_COLOR_BUTTON_ACTIVE,// an active button (a selected tab)
+    TRTOS_TRTUI_COLOR_RING,         // the focus ring
+    TRTOS_TRTUI_COLOR_TRACK,        // progress bar background, inside of a checkbox
+    TRTOS_TRTUI_COLOR_SEPARATOR,    // separator line
+    TRTOS_TRTUI_COLOR_COUNT
+};
+TRTOS_API void trtos_trtui_set_color(int slot, uint32_t color);
 // Draw and handle events until the WM closes the window (or goes away). Returns the exit status for the program.
 TRTOS_API int trtos_trtui_run(void);

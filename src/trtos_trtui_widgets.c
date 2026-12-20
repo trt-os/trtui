@@ -167,27 +167,27 @@ static void draw_one(struct trtos_trtui_widget *w) {
     if (w->hidden) return;
     if (w->kind == TRTOS_TRTUI_LABEL) {
         trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.bg);
-        trtos_gfx_text(&S.surf, w->x, w->y, S.unit * w->size, w->text, TRTOS_TRTUI_TEXTCOL);
+        trtos_gfx_text(&S.surf, w->x, w->y, S.unit * w->size, w->text, S.col[TRTOS_TRTUI_COLOR_TEXT]);
     } else if (w->kind == TRTOS_TRTUI_BUTTON) {
         int u = S.unit, hot = S.hover == w, down = S.pressed == w && hot;
-        trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? TRTOS_TRTUI_RING : S.bg);
-        uint32_t col = down ? TRTOS_TRTUI_BTN_DOWN : hot ? TRTOS_TRTUI_BTN_HOT : w->active ? TRTOS_TRTUI_BTN_ACTIVE : TRTOS_TRTUI_BTN;
+        trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? S.col[TRTOS_TRTUI_COLOR_RING] : S.bg);
+        uint32_t col = down ? S.col[TRTOS_TRTUI_COLOR_BUTTON_DOWN] : hot ? S.col[TRTOS_TRTUI_COLOR_BUTTON_HOT] : w->active ? S.col[TRTOS_TRTUI_COLOR_BUTTON_ACTIVE] : S.col[TRTOS_TRTUI_COLOR_BUTTON];
         if (w->toggle) {                                    // checkbox: background, 7x7 square (frame, inside, mark), then the text
             trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.bg);
             trtos_gfx_fill(&S.surf, w->x + 2 * u, w->y + 2 * u, 7 * u, 7 * u, col);
-            trtos_gfx_fill(&S.surf, w->x + 3 * u, w->y + 3 * u, 5 * u, 5 * u, TRTOS_TRTUI_TRACK);
-            if (w->checked) trtos_gfx_fill(&S.surf, w->x + 4 * u, w->y + 4 * u, 3 * u, 3 * u, TRTOS_TRTUI_TEXTCOL);
-            trtos_gfx_text(&S.surf, w->x + 11 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+            trtos_gfx_fill(&S.surf, w->x + 3 * u, w->y + 3 * u, 5 * u, 5 * u, S.col[TRTOS_TRTUI_COLOR_TRACK]);
+            if (w->checked) trtos_gfx_fill(&S.surf, w->x + 4 * u, w->y + 4 * u, 3 * u, 3 * u, S.col[TRTOS_TRTUI_COLOR_TEXT]);
+            trtos_gfx_text(&S.surf, w->x + 11 * u, w->y + 2 * u, u, w->text, S.col[TRTOS_TRTUI_COLOR_TEXT]);
         } else {
             trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, col);
-            trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+            trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, S.col[TRTOS_TRTUI_COLOR_TEXT]);
         }
     } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
-        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, TRTOS_TRTUI_SEP);
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.col[TRTOS_TRTUI_COLOR_SEPARATOR]);
     } else if (w->kind == TRTOS_TRTUI_PROGRESS) {
         int done = w->w * w->value / 100;
-        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, TRTOS_TRTUI_TRACK);
-        trtos_gfx_fill(&S.surf, w->x, w->y, done, w->h, TRTOS_TRTUI_BTN_HOT);
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.col[TRTOS_TRTUI_COLOR_TRACK]);
+        trtos_gfx_fill(&S.surf, w->x, w->y, done, w->h, S.col[TRTOS_TRTUI_COLOR_BUTTON_HOT]);
     }
 }
 static void draw_tree(struct trtos_trtui_widget *w) {
