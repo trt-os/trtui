@@ -30,12 +30,18 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, con
 TRTOS_API trtos_trtui_widget *trtos_trtui_checkbox(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
 TRTOS_API int trtos_trtui_get_checked(const trtos_trtui_widget *w);
 TRTOS_API void trtos_trtui_set_checked(trtos_trtui_widget *w, int checked);
+// A one-line text input, 40 units wide (as wide as the box when it stretches). It takes focus like a button; when focused, ASCII
+// characters are inserted at the cursor, Backspace and Delete erase, Left and Right move the cursor, a click puts the cursor under
+// the pointer, and Enter calls fn (which may be NULL; read the text with trtos_trtui_get_text). The text is cut at TRTOS_TRTUI_TEXT - 1
+// characters and scrolls sideways when it is wider than the field. trtos_trtui_set_text replaces it and puts the cursor at the end.
+TRTOS_API trtos_trtui_widget *trtos_trtui_input(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
+TRTOS_API const char *trtos_trtui_get_text(const trtos_trtui_widget *w);   // a label's, button's or input's text; "" for anything else
 // A thin line across the box it is in (the whole inside of the box, whatever the box's stretch), to group controls.
 TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent);
 // A progress bar showing percent (0..100, clamped); 40 units wide and 3 high, or as wide as the box when it stretches.
 TRTOS_API trtos_trtui_widget *trtos_trtui_progress(trtos_trtui_widget *parent, int percent);
 TRTOS_API void trtos_trtui_set_progress(trtos_trtui_widget *w, int percent);
-// Change a label's or button's text; the window is laid out again before the next frame is sent.
+// Change a label's, button's or input's text; the window is laid out again before the next frame is sent.
 TRTOS_API void trtos_trtui_set_text(trtos_trtui_widget *w, const char *text);
 
 // Box layout. By default a box centres its children both ways and sizes each to its content; the root is vertical.
@@ -66,7 +72,7 @@ TRTOS_API void trtos_trtui_set_event_hook(trtos_trtui_event_fn fn);
 typedef void (*trtos_trtui_resize_fn)(int w, int h);
 TRTOS_API void trtos_trtui_window_size(int *w, int *h);
 TRTOS_API void trtos_trtui_set_resize_fn(trtos_trtui_resize_fn fn);
-// Move the focus ring to a button (not to a hidden one). Tab and clicks move it too.
+// Move the focus ring to a button or text input (not to a hidden one). Tab and clicks move it too.
 TRTOS_API void trtos_trtui_set_focus(trtos_trtui_widget *w);
 
 // Look. The unit is the pixel size of one font pixel; every size is a multiple of it. By default it follows the window size,

@@ -74,11 +74,12 @@ static void set_focus(struct trtos_trtui_widget *w) {
     if (w) trtos_trtui_redraw(w);
 }
 static void activate(struct trtos_trtui_widget *w) {
+    if (w->kind == TRTOS_TRTUI_INPUT) return;      // an input is not clicked: Enter calls its fn, see handle()
     if (w->toggle) { w->checked = !w->checked; trtos_trtui_redraw(w); }
     if (w->fn) w->fn(w, w->user);
 }
 TRTOS_API void trtos_trtui_set_focus(trtos_trtui_widget *w) {
-    if (w && w->kind == TRTOS_TRTUI_BUTTON && trtos_trtui_visible(w)) set_focus(w);
+    if (w && trtos_trtui_focusable(w) && trtos_trtui_visible(w)) set_focus(w);
 }
 
 // Returns 1 to go on, 0 when the window should close.
@@ -99,12 +100,20 @@ static int handle(const struct trtos_wm_msg *m) {
     case TRTOS_WM_EV_BUTTON:
         if ((m->c & 0xff) != 0) break;                                   // left button only
         set_hover(trtos_trtui_hit(m->a, m->b));
-        if (m->c & TRTOS_WM_PRESSED) { set_pressed(S.hover); if (S.hover) set_focus(S.hover); }
+        if (m->c & TRTOS_WM_PRESSED) {
+            set_pressed(S.hover);
+            if (S.hover) set_focus(S.hover);
+            if (S.hover && S.hover->kind == TRTOS_TRTUI_INPUT) trtos_trtui_input_click(S.hover, m->a);
+        }
         else { struct trtos_trtui_widget *w = S.pressed; set_pressed(0); if (w && w == S.hover) activate(w); }
         break;
     case TRTOS_WM_EV_KEY:
         if (!(m->c & TRTOS_WM_PRESSED)) break;
         if (m->a == '\t') set_focus(trtos_trtui_next_button(S.focus));
+        else if (S.focus && S.focus->kind == TRTOS_TRTUI_INPUT) {
+            if ((m->a == '\r' || m->a == '\n') && S.focus->fn) S.focus->fn(S.focus, S.focus->user);
+            else trtos_trtui_input_key(S.focus, m->a);
+        }
         else if ((m->a == '\r' || m->a == '\n' || m->a == ' ') && S.focus) activate(S.focus);
         break;
     }

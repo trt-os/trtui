@@ -43,6 +43,18 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, con
     if (w) { copy_text(w->text, text); w->fn = fn; w->user = user; }
     return w;
 }
+TRTOS_API trtos_trtui_widget *trtos_trtui_input(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_INPUT);
+    if (!w) return 0;
+    copy_text(w->text, text);
+    for (w->cursor = 0; w->text[w->cursor]; w->cursor++) {}
+    w->fn = fn;
+    w->user = user;
+    return w;
+}
+TRTOS_API const char *trtos_trtui_get_text(const trtos_trtui_widget *w) {
+    return w && (w->kind == TRTOS_TRTUI_LABEL || w->kind == TRTOS_TRTUI_BUTTON || w->kind == TRTOS_TRTUI_INPUT) ? w->text : "";
+}
 TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent) {
     return add(parent, TRTOS_TRTUI_SEPARATOR);
 }
@@ -71,6 +83,7 @@ TRTOS_API void trtos_trtui_set_progress(trtos_trtui_widget *w, int percent) {
 TRTOS_API void trtos_trtui_set_text(trtos_trtui_widget *w, const char *text) {
     if (!w || w->kind == TRTOS_TRTUI_BOX || w->kind == TRTOS_TRTUI_SEPARATOR || w->kind == TRTOS_TRTUI_PROGRESS) return;
     copy_text(w->text, text);
+    if (w->kind == TRTOS_TRTUI_INPUT) { for (w->cursor = 0; w->text[w->cursor]; w->cursor++) {} w->scroll = 0; }
     S.relayout = 1;
 }
 
@@ -103,6 +116,9 @@ static void measure(struct trtos_trtui_widget *w) {
         w->h = TRTOS_GFX_GLYPH_H * S.unit * w->size;
     } else if (w->kind == TRTOS_TRTUI_BUTTON) {
         w->w = trtos_gfx_text_width(w->text, S.unit) + (w->toggle ? 13 : 8) * S.unit;   // checkbox: 2 + square 7 + 2 before the text, 2 after
+        w->h = TRTOS_GFX_GLYPH_H * S.unit + 4 * S.unit;
+    } else if (w->kind == TRTOS_TRTUI_INPUT) {
+        w->w = 40 * S.unit;
         w->h = TRTOS_GFX_GLYPH_H * S.unit + 4 * S.unit;
     } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
         w->w = 0;                                    // place() makes it as wide (or tall) as the inside of its box
@@ -162,6 +178,43 @@ void trtos_trtui_layout(void) {
 }
 
 // ---- drawing ----
+// ---- text input ----
+static int text_len(const char *s) { int n = 0; while (s[n]) n++; return n; }
+static int input_cols(const struct trtos_trtui_widget *w) {   // characters that fit: 2 units of padding each side, one more for the cursor
+    int c = (w->w - 5 * S.unit) / (6 * S.unit);
+    return c < 1 ? 1 : c;
+}
+static void input_fit(struct trtos_trtui_widget *w) {         // scroll sideways so the cursor is in the field
+    int cols = input_cols(w);
+    if (w->cursor < w->scroll) w->scroll = w->cursor;
+    if (w->cursor - w->scroll >= cols) w->scroll = w->cursor - cols + 1;
+}
+void trtos_trtui_input_key(struct trtos_trtui_widget *w, uint32_t key) {
+    int len = text_len(w->text);
+    if (key >= 32 && key < 127) {
+        if (len >= TRTOS_TRTUI_TEXT - 1) return;
+        for (int i = len; i >= w->cursor; i--) w->text[i + 1] = w->text[i];
+        w->text[w->cursor++] = (char)key;
+    } else if (key == 8) {
+        if (w->cursor == 0) return;
+        for (int i = w->cursor - 1; i < len; i++) w->text[i] = w->text[i + 1];
+        w->cursor--;
+    } else if (key == 127) {
+        if (w->cursor >= len) return;
+        for (int i = w->cursor; i < len; i++) w->text[i] = w->text[i + 1];
+    } else if (key == TRTOS_KEY_LEFT) {
+        if (w->cursor > 0) w->cursor--;
+    } else if (key == TRTOS_KEY_RIGHT) {
+        if (w->cursor < len) w->cursor++;
+    } else return;
+    trtos_trtui_redraw(w);
+}
+void trtos_trtui_input_click(struct trtos_trtui_widget *w, int x) {
+    int c = (x - (w->x + 2 * S.unit)) / (6 * S.unit) + w->scroll, len = text_len(w->text);
+    w->cursor = c < 0 ? 0 : c > len ? len : c;
+    trtos_trtui_redraw(w);
+}
+
 static int is_focus_ring(const struct trtos_trtui_widget *w) { return w == S.focus && S.window_focused; }
 static void draw_one(struct trtos_trtui_widget *w) {
     if (w->hidden) return;
@@ -182,6 +235,19 @@ static void draw_one(struct trtos_trtui_widget *w) {
             trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, col);
             trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, S.col[TRTOS_TRTUI_COLOR_TEXT]);
         }
+    } else if (w->kind == TRTOS_TRTUI_INPUT) {
+        int u = S.unit;
+        input_fit(w);
+        trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? S.col[TRTOS_TRTUI_COLOR_RING] : S.bg);
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.col[TRTOS_TRTUI_COLOR_BUTTON]);                  // frame
+        trtos_gfx_fill(&S.surf, w->x + u, w->y + u, w->w - 2 * u, w->h - 2 * u, S.col[TRTOS_TRTUI_COLOR_TRACK]);   // inside
+        char shown[TRTOS_TRTUI_TEXT];
+        int n = 0, cols = input_cols(w);
+        for (; n < cols && w->text[w->scroll + n]; n++) shown[n] = w->text[w->scroll + n];
+        shown[n] = 0;
+        trtos_gfx_text(&S.surf, w->x + 2 * u, w->y + 2 * u, u, shown, S.col[TRTOS_TRTUI_COLOR_TEXT]);
+        if (w == S.focus && S.window_focused)                                                              // cursor: a bar one unit wide
+            trtos_gfx_fill(&S.surf, w->x + 2 * u + (w->cursor - w->scroll) * 6 * u, w->y + 2 * u - u, u, 9 * u, S.col[TRTOS_TRTUI_COLOR_TEXT]);
     } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
         trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, S.col[TRTOS_TRTUI_COLOR_SEPARATOR]);
     } else if (w->kind == TRTOS_TRTUI_PROGRESS) {
@@ -208,7 +274,7 @@ void trtos_trtui_redraw(struct trtos_trtui_widget *w) {
 // ---- finding widgets ----
 static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, int y) {
     if (w->hidden) return 0;
-    if (w->kind == TRTOS_TRTUI_BUTTON)
+    if (trtos_trtui_focusable(w))
         return x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h ? w : 0;
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
         struct trtos_trtui_widget *found = hit_in(c, x, y);
@@ -217,6 +283,8 @@ static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, in
     return 0;
 }
 struct trtos_trtui_widget *trtos_trtui_hit(int x, int y) { return hit_in(&pool[0], x, y); }
+
+int trtos_trtui_focusable(const struct trtos_trtui_widget *w) { return w->kind == TRTOS_TRTUI_BUTTON || w->kind == TRTOS_TRTUI_INPUT; }
 
 int trtos_trtui_visible(const struct trtos_trtui_widget *w) {
     for (; w; w = w->parent) if (w->hidden) return 0;
@@ -228,7 +296,7 @@ struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *af
     int seen = after == 0;
     for (int i = 0; i < used; i++) {      // pool order is creation order, which is tree order for a tree built top to bottom
         struct trtos_trtui_widget *w = &pool[i];
-        if (w->kind != TRTOS_TRTUI_BUTTON || !trtos_trtui_visible(w)) continue;
+        if (!trtos_trtui_focusable(w) || !trtos_trtui_visible(w)) continue;
         if (!first) first = w;
         if (seen) return w;
         if (w == after) seen = 1;

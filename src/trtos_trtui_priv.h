@@ -16,13 +16,14 @@
 #define TRTOS_TRTUI_TRACK TRTOS_GFX_RGB(50, 58, 82)     // progress bar background
 #define TRTOS_TRTUI_SEP TRTOS_GFX_RGB(80, 90, 120)      // separator line
 
-enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON, TRTOS_TRTUI_SEPARATOR, TRTOS_TRTUI_PROGRESS };
+enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON, TRTOS_TRTUI_SEPARATOR, TRTOS_TRTUI_PROGRESS, TRTOS_TRTUI_INPUT };
 
 struct trtos_trtui_widget {
     int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
     int value;                                        // progress bar: percent, 0..100
+    int cursor, scroll;                               // text input: cursor (0..length) and the first character shown
     int toggle, checked;                              // a button with toggle set is a checkbox; checked is its state
     struct trtos_trtui_widget *parent, *first, *last, *next;
     int x, y, w, h;                                   // window pixels, valid after a layout
@@ -50,8 +51,11 @@ void trtos_trtui_layout(void);                        // size and place every wi
 void trtos_trtui_draw_all(void);
 void trtos_trtui_redraw(struct trtos_trtui_widget *w);   // one widget (and its focus ring)
 int trtos_trtui_visible(const struct trtos_trtui_widget *w);   // not hidden itself and no hidden ancestor
-struct trtos_trtui_widget *trtos_trtui_hit(int x, int y);   // the button under a point, or NULL
-struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *after);   // in tree order, wrapping; NULL if none
+struct trtos_trtui_widget *trtos_trtui_hit(int x, int y);   // the button or text input under a point, or NULL
+int trtos_trtui_focusable(const struct trtos_trtui_widget *w);   // a button or a text input
+void trtos_trtui_input_key(struct trtos_trtui_widget *input, uint32_t key);   // typing, Backspace, Delete, Left, Right
+void trtos_trtui_input_click(struct trtos_trtui_widget *input, int x);   // put the cursor where a click at window x landed
+struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *after);   // next focusable (button or input) in tree order, wrapping; NULL if none
 
 // trtos_trtui_core.c
 void trtos_trtui_mark(int y0, int y1);                // rows y0..y1-1 changed
