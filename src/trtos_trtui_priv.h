@@ -5,6 +5,7 @@
 #include "trtos_trtui.h"
 #include "trtos_wm.h"
 
+// Default colours (the slots in trtos_trtui.h)
 #define TRTOS_TRTUI_BG TRTOS_GFX_RGB(24, 28, 40)
 #define TRTOS_TRTUI_TEXTCOL TRTOS_GFX_RGB(255, 255, 255)
 #define TRTOS_TRTUI_BTN TRTOS_GFX_RGB(70, 110, 190)
@@ -12,13 +13,17 @@
 #define TRTOS_TRTUI_BTN_DOWN TRTOS_GFX_RGB(40, 70, 140)
 #define TRTOS_TRTUI_BTN_ACTIVE TRTOS_GFX_RGB(34, 56, 112)
 #define TRTOS_TRTUI_RING TRTOS_GFX_RGB(240, 200, 60)
+#define TRTOS_TRTUI_TRACK TRTOS_GFX_RGB(50, 58, 82)     // progress bar background
+#define TRTOS_TRTUI_SEP TRTOS_GFX_RGB(80, 90, 120)      // separator line
 
-enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON };
+enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON, TRTOS_TRTUI_SEPARATOR, TRTOS_TRTUI_PROGRESS };
 
 struct trtos_trtui_widget {
     int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
+    int value;                                        // progress bar: percent, 0..100
+    int toggle, checked;                              // a button with toggle set is a checkbox; checked is its state
     struct trtos_trtui_widget *parent, *first, *last, *next;
     int x, y, w, h;                                   // window pixels, valid after a layout
     int cw, ch;                                       // box: size of its content
@@ -30,7 +35,8 @@ struct trtos_trtui_widget {
 struct trtos_trtui_state {
     struct trtos_gfx_surface surf;                    // what the client area looks like
     int unit, fixed_unit, wm_unit;                    // pixels per font pixel (all sizes are multiples of it); set by the program; the WM's
-    uint32_t bg;                                      // window background
+    uint32_t bg;                                      // window background (colour slot BG)
+    uint32_t col[TRTOS_TRTUI_COLOR_COUNT];            // the other colour slots; BG is kept in bg
     trtos_trtui_event_fn hook;                        // for events the toolkit has no case for
     trtos_trtui_resize_fn resize;                     // called after a CONFIGURE that resizes the window
     int window_focused, relayout, dirty0, dirty1;     // dirty0..dirty1: rows to send with the next frame
