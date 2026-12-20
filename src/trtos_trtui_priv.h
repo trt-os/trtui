@@ -12,13 +12,16 @@
 #define TRTOS_TRTUI_BTN_DOWN TRTOS_GFX_RGB(40, 70, 140)
 #define TRTOS_TRTUI_BTN_ACTIVE TRTOS_GFX_RGB(34, 56, 112)
 #define TRTOS_TRTUI_RING TRTOS_GFX_RGB(240, 200, 60)
+#define TRTOS_TRTUI_TRACK TRTOS_GFX_RGB(50, 58, 82)     // progress bar background
+#define TRTOS_TRTUI_SEP TRTOS_GFX_RGB(80, 90, 120)      // separator line
 
-enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON };
+enum { TRTOS_TRTUI_BOX = 1, TRTOS_TRTUI_LABEL, TRTOS_TRTUI_BUTTON, TRTOS_TRTUI_SEPARATOR, TRTOS_TRTUI_PROGRESS };
 
 struct trtos_trtui_widget {
     int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
+    int value;                                        // progress bar: percent, 0..100
     struct trtos_trtui_widget *parent, *first, *last, *next;
     int x, y, w, h;                                   // window pixels, valid after a layout
     int cw, ch;                                       // box: size of its content

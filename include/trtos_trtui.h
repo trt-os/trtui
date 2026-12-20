@@ -25,6 +25,11 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_box(trtos_trtui_widget *parent, int ho
 // size: text scale as a multiple of the window's unit (1 = normal, 2 = double)
 TRTOS_API trtos_trtui_widget *trtos_trtui_label(trtos_trtui_widget *parent, const char *text, int size);
 TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, const char *text, trtos_trtui_click_fn fn, void *user);
+// A thin line across the box it is in (the whole inside of the box, whatever the box's stretch), to group controls.
+TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent);
+// A progress bar showing percent (0..100, clamped); 40 units wide and 3 high, or as wide as the box when it stretches.
+TRTOS_API trtos_trtui_widget *trtos_trtui_progress(trtos_trtui_widget *parent, int percent);
+TRTOS_API void trtos_trtui_set_progress(trtos_trtui_widget *w, int percent);
 // Change a label's or button's text; the window is laid out again before the next frame is sent.
 TRTOS_API void trtos_trtui_set_text(trtos_trtui_widget *w, const char *text);
 

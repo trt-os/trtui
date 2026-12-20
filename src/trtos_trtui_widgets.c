@@ -43,8 +43,22 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_button(trtos_trtui_widget *parent, con
     if (w) { copy_text(w->text, text); w->fn = fn; w->user = user; }
     return w;
 }
+TRTOS_API trtos_trtui_widget *trtos_trtui_separator(trtos_trtui_widget *parent) {
+    return add(parent, TRTOS_TRTUI_SEPARATOR);
+}
+static int clamp_percent(int p) { return p < 0 ? 0 : p > 100 ? 100 : p; }
+TRTOS_API trtos_trtui_widget *trtos_trtui_progress(trtos_trtui_widget *parent, int percent) {
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_PROGRESS);
+    if (w) w->value = clamp_percent(percent);
+    return w;
+}
+TRTOS_API void trtos_trtui_set_progress(trtos_trtui_widget *w, int percent) {
+    if (!w || w->kind != TRTOS_TRTUI_PROGRESS || w->value == clamp_percent(percent)) return;
+    w->value = clamp_percent(percent);
+    if (!S.relayout && trtos_trtui_visible(w)) trtos_trtui_redraw(w);   // only the bar repaints; a pending layout redraws everything anyway
+}
 TRTOS_API void trtos_trtui_set_text(trtos_trtui_widget *w, const char *text) {
-    if (!w || w->kind == TRTOS_TRTUI_BOX) return;
+    if (!w || w->kind == TRTOS_TRTUI_BOX || w->kind == TRTOS_TRTUI_SEPARATOR || w->kind == TRTOS_TRTUI_PROGRESS) return;
     copy_text(w->text, text);
     S.relayout = 1;
 }
@@ -79,6 +93,13 @@ static void measure(struct trtos_trtui_widget *w) {
     } else if (w->kind == TRTOS_TRTUI_BUTTON) {
         w->w = trtos_gfx_text_width(w->text, S.unit) + 8 * S.unit;
         w->h = TRTOS_GFX_GLYPH_H * S.unit + 4 * S.unit;
+    } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
+        w->w = 0;                                    // place() makes it as wide (or tall) as the inside of its box
+        w->h = S.unit;
+        if (w->parent && w->parent->horizontal) { w->w = S.unit; w->h = 0; }
+    } else if (w->kind == TRTOS_TRTUI_PROGRESS) {
+        w->w = 40 * S.unit;
+        w->h = 3 * S.unit;
     } else {
         int n = 0;
         w->cw = w->ch = 0;
@@ -105,12 +126,13 @@ static void place(struct trtos_trtui_widget *w, int x, int y) {
     if (w->align == TRTOS_TRTUI_START) { if (w->horizontal) cx = x + PAD; else cy = y + PAD; }
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
         if (c->hidden) continue;
-        if (w->stretch) { if (w->horizontal) c->h = inner_h; else c->w = inner_w; }
+        int st = w->stretch || c->kind == TRTOS_TRTUI_SEPARATOR;   // a separator always fills the cross axis
+        if (st) { if (w->horizontal) c->h = inner_h; else c->w = inner_w; }
         if (w->horizontal) {
-            place(c, cx, w->stretch ? y + PAD : cy + (w->ch - c->h) / 2);
+            place(c, cx, st ? y + PAD : cy + (w->ch - c->h) / 2);
             cx += c->w + GAP;
         } else {
-            place(c, w->stretch ? x + PAD : cx + (w->cw - c->w) / 2, cy);
+            place(c, st ? x + PAD : cx + (w->cw - c->w) / 2, cy);
             cy += c->h + GAP;
         }
     }
@@ -140,6 +162,12 @@ static void draw_one(struct trtos_trtui_widget *w) {
         trtos_gfx_fill(&S.surf, w->x - u, w->y - u, w->w + 2 * u, w->h + 2 * u, is_focus_ring(w) ? TRTOS_TRTUI_RING : S.bg);
         trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, down ? TRTOS_TRTUI_BTN_DOWN : hot ? TRTOS_TRTUI_BTN_HOT : w->active ? TRTOS_TRTUI_BTN_ACTIVE : TRTOS_TRTUI_BTN);
         trtos_gfx_text(&S.surf, w->x + 4 * u, w->y + 2 * u, u, w->text, TRTOS_TRTUI_TEXTCOL);
+    } else if (w->kind == TRTOS_TRTUI_SEPARATOR) {
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, TRTOS_TRTUI_SEP);
+    } else if (w->kind == TRTOS_TRTUI_PROGRESS) {
+        int done = w->w * w->value / 100;
+        trtos_gfx_fill(&S.surf, w->x, w->y, w->w, w->h, TRTOS_TRTUI_TRACK);
+        trtos_gfx_fill(&S.surf, w->x, w->y, done, w->h, TRTOS_TRTUI_BTN_HOT);
     }
 }
 static void draw_tree(struct trtos_trtui_widget *w) {
