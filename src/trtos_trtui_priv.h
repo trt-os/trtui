@@ -22,6 +22,7 @@ struct trtos_trtui_widget {
     int kind, horizontal, size;                       // horizontal: box direction. size: label text scale multiple
     int align, stretch;                               // box layout, see trtos_trtui_set_layout
     int hidden, active;
+    int scrollbox, sw, sh, off;                       // scroll box (trtos_trtui_scroll): size in units (sw 0 = fit content), scrolled-by pixels
     int stack;                                        // box: children overlap instead of following each other (trtos_trtui_stack)
     int value;                                        // progress bar: percent, 0..100
     int cursor, scroll;                               // text input: cursor (0..length) and the first character shown
@@ -43,6 +44,8 @@ struct trtos_trtui_state {
     trtos_trtui_resize_fn resize;                     // called after a CONFIGURE that resizes the window
     int window_focused, relayout, dirty0, dirty1;     // dirty0..dirty1: rows to send with the next frame
     struct trtos_trtui_widget *hover, *pressed, *focus;
+    struct trtos_trtui_widget *drag;                  // scroll box whose thumb is being dragged
+    int drag_dy;                                      // pointer's distance below the thumb's top when the drag began
 };
 extern struct trtos_trtui_state trtos_trtui_s;
 
@@ -55,6 +58,10 @@ int trtos_trtui_visible(const struct trtos_trtui_widget *w);   // not hidden its
 struct trtos_trtui_widget *trtos_trtui_hit(int x, int y);   // the button or text input under a point, or NULL
 int trtos_trtui_focusable(const struct trtos_trtui_widget *w);   // a button or a text input
 void trtos_trtui_input_key(struct trtos_trtui_widget *input, uint32_t key);   // typing, Backspace, Delete, Left, Right
+int trtos_trtui_scroll_press(int x, int y);           // a left press: 1 if it landed on a scroll bar (thumb drag begun, or paged)
+void trtos_trtui_scroll_drag(int y);                  // pointer moved to window y while a thumb is dragged
+void trtos_trtui_scroll_key(struct trtos_trtui_widget *focus, uint32_t key);   // Up/Down: scroll the box around focus (or the first one)
+void trtos_trtui_reveal(struct trtos_trtui_widget *w);   // scroll the boxes around w so that it is in view
 void trtos_trtui_input_click(struct trtos_trtui_widget *input, int x);   // put the cursor where a click at window x landed
 struct trtos_trtui_widget *trtos_trtui_next_button(struct trtos_trtui_widget *after);   // next focusable (button or input) in tree order, wrapping; NULL if none
 

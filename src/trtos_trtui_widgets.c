@@ -24,7 +24,7 @@ static struct trtos_trtui_widget *add(struct trtos_trtui_widget *parent, int kin
 void trtos_trtui_tree_reset(void) {
     pool[0] = (struct trtos_trtui_widget){.kind = TRTOS_TRTUI_BOX};
     used = 1;
-    S.hover = S.pressed = S.focus = 0;
+    S.hover = S.pressed = S.focus = S.drag = 0;
     S.relayout = 1;
 }
 TRTOS_API trtos_trtui_widget *trtos_trtui_root(void) { return &pool[0]; }
@@ -37,6 +37,21 @@ TRTOS_API trtos_trtui_widget *trtos_trtui_stack(trtos_trtui_widget *parent) {
     struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_BOX);
     if (w) w->stack = 1;
     return w;
+}
+TRTOS_API trtos_trtui_widget *trtos_trtui_scroll(trtos_trtui_widget *parent, int w_units, int h_units) {
+    for (struct trtos_trtui_widget *a = parent; a; a = a->parent) if (a->scrollbox) return 0;   // one level only: see draw_scroll
+    struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_BOX);
+    if (!w) return 0;
+    w->scrollbox = 1;
+    w->sw = w_units < 0 ? 0 : w_units;
+    w->sh = h_units < 1 ? 1 : h_units;
+    return w;
+}
+TRTOS_API int trtos_trtui_get_scroll(const trtos_trtui_widget *box) { return box && box->scrollbox ? box->off : 0; }
+TRTOS_API void trtos_trtui_set_scroll(trtos_trtui_widget *box, int pixels) {
+    if (!box || !box->scrollbox) return;
+    box->off = pixels < 0 ? 0 : pixels;      // the upper limit is applied at the next layout
+    S.relayout = 1;
 }
 TRTOS_API trtos_trtui_widget *trtos_trtui_label(trtos_trtui_widget *parent, const char *text, int size) {
     struct trtos_trtui_widget *w = add(parent, TRTOS_TRTUI_LABEL);
@@ -114,6 +129,7 @@ TRTOS_API void trtos_trtui_set_layout(trtos_trtui_widget *box, int horizontal, i
 // ---- layout ----
 #define PAD (2 * S.unit)   // inside a box
 #define GAP (2 * S.unit)   // between children
+#define BAR (3 * S.unit)   // width of a scroll box's bar, always reserved at its right edge
 static void measure(struct trtos_trtui_widget *w) {
     if (w->hidden) { w->w = w->h = 0; return; }
     if (w->kind == TRTOS_TRTUI_LABEL) {
@@ -146,6 +162,10 @@ static void measure(struct trtos_trtui_widget *w) {
         if (n > 1 && !w->stack) { if (w->horizontal) w->cw += (n - 1) * GAP; else w->ch += (n - 1) * GAP; }
         w->w = w->cw + 2 * PAD;
         w->h = w->ch + 2 * PAD;
+        if (w->scrollbox) {                          // a fixed window onto the content (the content's size is kept in cw, ch)
+            w->w = w->sw ? w->sw * S.unit : w->cw + 2 * PAD + BAR;
+            w->h = w->sh * S.unit;
+        }
     }
 }
 // Children go one after another along the box's direction (starting at the padding, or centred as a group), and are centred
@@ -157,6 +177,21 @@ static void place(struct trtos_trtui_widget *w, int x, int y) {
     int inner_w = w->w - 2 * PAD, inner_h = w->h - 2 * PAD;
     int cx = x + (w->w - w->cw) / 2, cy = y + (w->h - w->ch) / 2;   // centred content
     if (w->align == TRTOS_TRTUI_START) { if (w->horizontal) cx = x + PAD; else cy = y + PAD; }
+    if (w->scrollbox) {                               // content from the top, moved up by off; widgets outside the box are clipped when drawn
+        int inner = w->w - BAR - 2 * PAD, most = w->ch + 2 * PAD - w->h, sy = y + PAD;
+        if (most < 0) most = 0;
+        if (w->off > most) w->off = most;
+        if (w->off < 0) w->off = 0;
+        sy -= w->off;
+        for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+            if (c->hidden) continue;
+            int st = w->stretch || c->kind == TRTOS_TRTUI_SEPARATOR;
+            if (st) c->w = inner;
+            place(c, st || w->align == TRTOS_TRTUI_START ? x + PAD : x + PAD + (inner - c->w) / 2, sy);
+            sy += c->h + GAP;
+        }
+        return;
+    }
     if (w->stack) {                                   // every child at the same place, over the previous ones
         for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
             if (c->hidden) continue;
@@ -272,8 +307,55 @@ static void draw_one(struct trtos_trtui_widget *w) {
         trtos_gfx_fill(&S.surf, w->x, w->y, done, w->h, S.col[TRTOS_TRTUI_COLOR_BUTTON_HOT]);
     }
 }
+static void draw_tree(struct trtos_trtui_widget *w);
+static void shift_tree(struct trtos_trtui_widget *w, int dx, int dy) {
+    w->x += dx;
+    w->y += dy;
+    for (struct trtos_trtui_widget *c = w->first; c; c = c->next) shift_tree(c, dx, dy);
+}
+// The thumb of a scroll box's bar: top and height in window pixels (0 height: nothing to scroll).
+static int bar_thumb(const struct trtos_trtui_widget *w, int *top) {
+    int total = w->ch + 2 * PAD, most = total - w->h;
+    if (most <= 0 || w->h <= 0) return 0;
+    int th = w->h * w->h / total;
+    if (th < BAR) th = BAR;
+    if (th > w->h) th = w->h;
+    *top = w->y + (w->h - th) * w->off / most;
+    return th;
+}
+// A scroll box is drawn in bands into a small scratch surface (its children moved to fit it, so the surface's own clipping cuts
+// off whatever is outside the box), and each band is copied to the window. This is why scroll boxes cannot be nested.
+#define SCRATCH_PX 65536
+static uint32_t scratch[SCRATCH_PX];
+static void draw_scroll(struct trtos_trtui_widget *w) {
+    int vx = w->x, vy = w->y, vw = w->w, vh = w->h;
+    if (vw <= 0 || vh <= 0 || vw > SCRATCH_PX) return;
+    struct trtos_gfx_surface main = S.surf;
+    int band = SCRATCH_PX / vw;
+    for (int by = 0; by < vh; by += band) {
+        int bh = vh - by < band ? vh - by : band;
+        S.surf = (struct trtos_gfx_surface){scratch, vw, bh};
+        trtos_gfx_fill(&S.surf, 0, 0, vw, bh, S.bg);
+        for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
+            shift_tree(c, -vx, -(vy + by));
+            draw_tree(c);
+            shift_tree(c, vx, vy + by);
+        }
+        int top, th = bar_thumb(w, &top);
+        trtos_gfx_fill(&S.surf, vw - BAR, 0, BAR, bh, S.col[TRTOS_TRTUI_COLOR_TRACK]);
+        if (th) trtos_gfx_fill(&S.surf, vw - BAR, top - vy - by, BAR, th, S.col[TRTOS_TRTUI_COLOR_BUTTON_HOT]);
+        S.surf = main;
+        for (int r = 0; r < bh; r++) {
+            int row = vy + by + r, n = vw;
+            if (row < 0 || row >= main.h || vx < 0 || vx >= main.w) continue;
+            if (vx + n > main.w) n = main.w - vx;
+            __builtin_memcpy(main.px + row * main.w + vx, scratch + r * vw, (unsigned)n * 4);
+        }
+    }
+}
 static void draw_tree(struct trtos_trtui_widget *w) {
     if (w->hidden) return;
+    if (w->scrollbox) { draw_scroll(w); return; }
     draw_one(w);
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) draw_tree(c);
 }
@@ -283,11 +365,11 @@ void trtos_trtui_draw_all(void) {
     trtos_trtui_mark(0, S.surf.h);
 }
 void trtos_trtui_redraw(struct trtos_trtui_widget *w) {
-    struct trtos_trtui_widget *st = 0;                // outermost stack above w: widgets overlap there, so repaint it in order
-    for (struct trtos_trtui_widget *a = w->parent; a; a = a->parent) if (a->stack) st = a;
+    struct trtos_trtui_widget *st = 0;                // outermost stack or scroll box above w: widgets overlap or are clipped there,
+    for (struct trtos_trtui_widget *a = w->parent; a; a = a->parent) if (a->stack || a->scrollbox) st = a;   // so repaint all of it, in order
     if (st) {
         int u = S.unit;
-        trtos_gfx_fill(&S.surf, st->x - u, st->y - u, st->w + 2 * u, st->h + 2 * u, S.bg);
+        if (!st->scrollbox) trtos_gfx_fill(&S.surf, st->x - u, st->y - u, st->w + 2 * u, st->h + 2 * u, S.bg);
         draw_tree(st);
         trtos_trtui_mark(st->y - u, st->y + st->h + u);
         return;
@@ -301,6 +383,7 @@ static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, in
     if (w->hidden) return 0;
     if (trtos_trtui_focusable(w))
         return x >= w->x && y >= w->y && x < w->x + w->w && y < w->y + w->h ? w : 0;
+    if (w->scrollbox && (x < w->x || y < w->y || x >= w->x + w->w - BAR || y >= w->y + w->h)) return 0;   // clipped part
     struct trtos_trtui_widget *top = 0;
     for (struct trtos_trtui_widget *c = w->first; c; c = c->next) {
         struct trtos_trtui_widget *found = hit_in(c, x, y);
@@ -311,6 +394,52 @@ static struct trtos_trtui_widget *hit_in(struct trtos_trtui_widget *w, int x, in
 }
 struct trtos_trtui_widget *trtos_trtui_hit(int x, int y) { return hit_in(&pool[0], x, y); }
 
+// ---- scrolling ----
+static void scroll_to(struct trtos_trtui_widget *box, int off) {
+    int most = box->ch + 2 * PAD - box->h;
+    if (most < 0) most = 0;
+    off = off < 0 ? 0 : off > most ? most : off;
+    if (off == box->off) return;
+    box->off = off;
+    S.relayout = 1;
+}
+static struct trtos_trtui_widget *scroll_above(struct trtos_trtui_widget *w) {
+    for (; w; w = w->parent) if (w->scrollbox) return w;
+    return 0;
+}
+int trtos_trtui_scroll_press(int x, int y) {
+    for (int i = 0; i < used; i++) {
+        struct trtos_trtui_widget *b = &pool[i];
+        int top, th;
+        if (!b->scrollbox || !trtos_trtui_visible(b)) continue;
+        if (x < b->x + b->w - BAR || x >= b->x + b->w || y < b->y || y >= b->y + b->h) continue;
+        th = bar_thumb(b, &top);
+        if (!th) return 1;                               // nothing to scroll, but the click was on the bar
+        if (y >= top && y < top + th) { S.drag = b; S.drag_dy = y - top; }
+        else scroll_to(b, b->off + (y < top ? -1 : 1) * (b->h * 3 / 4));
+        return 1;
+    }
+    return 0;
+}
+void trtos_trtui_scroll_drag(int y) {
+    struct trtos_trtui_widget *b = S.drag;
+    int top, th = bar_thumb(b, &top), most = b->ch + 2 * PAD - b->h, room = b->h - th;
+    if (!th || room <= 0) return;
+    scroll_to(b, (y - S.drag_dy - b->y) * most / room);
+}
+void trtos_trtui_scroll_key(struct trtos_trtui_widget *focus, uint32_t key) {
+    struct trtos_trtui_widget *b = scroll_above(focus);
+    for (int i = 0; !b && i < used; i++) if (pool[i].scrollbox && trtos_trtui_visible(&pool[i])) b = &pool[i];
+    if (!b) return;
+    scroll_to(b, b->off + (key == TRTOS_KEY_UP ? -1 : 1) * 8 * S.unit);
+}
+void trtos_trtui_reveal(struct trtos_trtui_widget *w) {
+    struct trtos_trtui_widget *b = scroll_above(w);
+    if (!b || S.relayout) return;                        // positions are only known after a layout
+    int top = w->y - S.unit, bottom = w->y + w->h + S.unit;   // with the focus ring
+    if (top < b->y) scroll_to(b, b->off - (b->y - top));
+    else if (bottom > b->y + b->h) scroll_to(b, b->off + (bottom - (b->y + b->h)));
+}
 int trtos_trtui_focusable(const struct trtos_trtui_widget *w) { return w->kind == TRTOS_TRTUI_BUTTON || w->kind == TRTOS_TRTUI_INPUT; }
 
 int trtos_trtui_visible(const struct trtos_trtui_widget *w) {

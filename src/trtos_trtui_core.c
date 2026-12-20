@@ -70,6 +70,7 @@ static void set_pressed(struct trtos_trtui_widget *w) {
 static void set_focus(struct trtos_trtui_widget *w) {
     struct trtos_trtui_widget *old = S.focus;
     S.focus = w;
+    if (w) trtos_trtui_reveal(w);
     if (old) trtos_trtui_redraw(old);
     if (w) trtos_trtui_redraw(w);
 }
@@ -91,7 +92,9 @@ static int handle(const struct trtos_wm_msg *m) {
         if (configure(m) != 0) return 0;
         if (S.resize) S.resize(S.surf.w, S.surf.h);
         return 1;
-    case TRTOS_WM_EV_MOTION: set_hover(trtos_trtui_hit(m->a, m->b)); break;
+    case TRTOS_WM_EV_MOTION:
+        if (S.drag) { trtos_trtui_scroll_drag(m->b); break; }
+        set_hover(trtos_trtui_hit(m->a, m->b)); break;
     case TRTOS_WM_EV_LEAVE: set_hover(0); break;
     case TRTOS_WM_EV_FOCUS:
         S.window_focused = m->a != 0;
@@ -99,6 +102,8 @@ static int handle(const struct trtos_wm_msg *m) {
         break;
     case TRTOS_WM_EV_BUTTON:
         if ((m->c & 0xff) != 0) break;                                   // left button only
+        if (!(m->c & TRTOS_WM_PRESSED) && S.drag) { S.drag = 0; break; }      // end of a thumb drag
+        if ((m->c & TRTOS_WM_PRESSED) && trtos_trtui_scroll_press(m->a, m->b)) break;   // a scroll bar took it
         set_hover(trtos_trtui_hit(m->a, m->b));
         if (m->c & TRTOS_WM_PRESSED) {
             set_pressed(S.hover);
@@ -110,6 +115,7 @@ static int handle(const struct trtos_wm_msg *m) {
     case TRTOS_WM_EV_KEY:
         if (!(m->c & TRTOS_WM_PRESSED)) break;
         if (m->a == '\t') set_focus(trtos_trtui_next_button(S.focus));
+        else if (m->a == TRTOS_KEY_UP || m->a == TRTOS_KEY_DOWN) trtos_trtui_scroll_key(S.focus, m->a);
         else if (S.focus && S.focus->kind == TRTOS_TRTUI_INPUT) {
             if ((m->a == '\r' || m->a == '\n') && S.focus->fn) S.focus->fn(S.focus, S.focus->user);
             else trtos_trtui_input_key(S.focus, m->a);

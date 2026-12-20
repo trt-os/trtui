@@ -35,6 +35,15 @@ TRTOS_API void trtos_trtui_set_checked(trtos_trtui_widget *w, int checked);
 // TRTOS_TRTUI_START (set_layout) puts it at the top left, and stretch makes it fill the stack's inside. Hide the top child to
 // uncover the one below: a dialog over a form, a tab page, a menu over content. NULL if the pool is full or parent is not a box.
 TRTOS_API trtos_trtui_widget *trtos_trtui_stack(trtos_trtui_widget *parent);
+// A vertical scroll box: a window onto a taller column of children (add them to it like to any box), w_units by h_units big
+// (w_units 0: as wide as its content plus the bar). Children are laid out top to bottom, centred or (set_layout) START / stretch
+// across, and clipped to the box. A bar on its right edge shows the position: drag its thumb, or click above or below it to move by
+// most of a page. Up and Down move the box that holds the focused widget (or the first scroll box when nothing in one has the
+// focus), and Tab or set_focus scrolls a focused widget into view. Scroll boxes cannot be nested (NULL).
+TRTOS_API trtos_trtui_widget *trtos_trtui_scroll(trtos_trtui_widget *parent, int w_units, int h_units);
+// How far a scroll box is scrolled, in pixels from its top (0 = at the top); set clamps to what the content allows.
+TRTOS_API int trtos_trtui_get_scroll(const trtos_trtui_widget *box);
+TRTOS_API void trtos_trtui_set_scroll(trtos_trtui_widget *box, int pixels);
 // A one-line text input, 40 units wide (as wide as the box when it stretches). It takes focus like a button; when focused, ASCII
 // characters are inserted at the cursor, Backspace and Delete erase, Left and Right move the cursor, a click puts the cursor under
 // the pointer, and Enter calls fn (which may be NULL; read the text with trtos_trtui_get_text). The text is cut at TRTOS_TRTUI_TEXT - 1
